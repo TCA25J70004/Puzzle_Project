@@ -1,6 +1,3 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "FlickerLightComponent.h"
 #include "Components/LightComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -44,6 +41,7 @@ void UFlickerLightComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(FlickerTimer);
+		World->GetTimerManager().ClearTimer(FlashTimer);   //【新增】
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -84,6 +82,9 @@ void UFlickerLightComponent::StartBurst()
 
 	// 每闪一下 = 变暗 + 变亮 两步；步数是偶数，所以最后一定停在"亮"的状态
 	RemainingSteps = Count * 2;
+
+	OnBurstStarted.Broadcast();   //【新增】通知外部：一轮闪烁开始了
+
 	FlickerStep();
 }
 
@@ -109,16 +110,46 @@ void UFlickerLightComponent::SetLightDim(bool bDim)
 {
 	bIsDim = bDim;
 
-	for (int32 i = 0; i < Lights.Num(); ++i)
-	{
-		if (Lights[i])
-		{
-			Lights[i]->SetIntensity(BaseIntensities[i] * (bDim ? DimRatio : 1.f));
-		}
-	}
+	//【修改】原本在这里直接 SetIntensity，现在统一交给 ApplyIntensity
+	ApplyIntensity();
 
 	if (bDim && FlickerSound)
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, FlickerSound, GetOwner()->GetActorLocation());
 	}
+}
+
+//【新增】
+void UFlickerLightComponent::PlayFlash(float IntensityRatio, float Duration)
+{
+	bIsFlashing = true;
+	FlashRatio = IntensityRatio;
+	ApplyIntensity();
+
+	GetWorld()->GetTimerManager().SetTimer(
+		FlashTimer, this, &UFlickerLightComponent::EndFlash, FMath::Max(Duration, 0.01f), false);
+}
+
+//【新增】
+void UFlickerLightComponent::EndFlash()
+{
+	bIsFlashing = false;
+	ApplyIntensity();   // 回到闪光前的暗/亮状态
+}
+
+//【新增】
+void UFlickerLightComponent::ApplyIntensity()
+{
+	// 优先级：闪光 > 暗 > 亮
+	const float Ratio = bIsFlashing ? FlashRatio : (bIsDim ? DimRatio : 1.f);
+
+	for (int32 i = 0; i < Lights.Num(); ++i)
+	{
+		if (Lights[i])
+		{
+			Lights[i]->SetIntensity(BaseIntensities[i] * Ratio);
+		}
+	}
+
+	OnBrightnessChanged.Broadcast(Ratio);
 }

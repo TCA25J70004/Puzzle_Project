@@ -19,7 +19,8 @@ public class Puzzle_Project : ModuleRules
 			"GameplayStateTreeModule",
 			"UMG",
             "Slate",       // ← 新增
-			"SlateCore"    // ← 新增，FReply、FGeometry 等在这里
+			"SlateCore",    // ← 新增，FReply、FGeometry 等在这里
+			"Niagara"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });

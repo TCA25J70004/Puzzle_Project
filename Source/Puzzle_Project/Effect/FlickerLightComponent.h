@@ -9,10 +9,17 @@
 class ULightComponent;
 class USoundBase;
 
-/*
-让所在 Actor 身上的灯"时不时闪烁"的组件。
-可以加到关卡里任何一盏灯上（选中灯 → Details → Add → Flicker Light）。
-循环：稳定亮一段随机时间 → 连续快速闪几下 → 回到稳定 → ……
+/** 亮度比例变化时通知（0 = 熄灭，1 = 原本亮度，>1 = 闪光）。用来同步灯罩自发光等 */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnFlickerBrightnessChanged, float /*Ratio*/);
+
+/** 每一轮闪烁开始时通知。用来在“接触不良”的瞬间冒火花等 */
+DECLARE_MULTICAST_DELEGATE(FOnFlickerBurstStarted);
+
+/**
+ * 让所在 Actor 身上的灯"时不时闪烁"的组件。
+ * 可以加到关卡里任何一盏灯上（选中灯 → Details → Add → Flicker Light）。
+ *
+ * 循环：稳定亮一段随机时间 → 连续快速闪几下 → 回到稳定 → ……
  */
 UCLASS(ClassGroup = (Custom), meta = (BlueprintSpawnableComponent))
 class PUZZLE_PROJECT_API UFlickerLightComponent : public UActorComponent
@@ -24,6 +31,18 @@ public:
 
 	//开始 / 停止闪烁（以后可以给演出触发框调用）
 	void SetFlickerActive(bool bActive);
+
+	bool IsFlickerActive() const { return bIsActive; }
+
+	//【新增】让其他类（例如 BrokenLampActor）在构造函数里决定开局是否闪烁
+	void SetStartActive(bool bInStartActive) { bStartActive = bInStartActive; }
+
+	//【新增】短暂闪光：在 Duration 秒内把亮度设为原本的 IntensityRatio 倍，之后回到当前的暗/亮状态
+	void PlayFlash(float IntensityRatio, float Duration);
+
+	//【新增】事件
+	FOnFlickerBrightnessChanged OnBrightnessChanged;
+	FOnFlickerBurstStarted OnBurstStarted;
 
 protected:
 	virtual void BeginPlay() override;
@@ -68,6 +87,10 @@ private:
 	void FlickerStep();         // 闪烁中的每一步：暗↔亮切换一次
 	void SetLightDim(bool bDim);
 
+	//【新增】根据 闪光 > 暗 > 亮 的优先级，计算并应用亮度
+	void ApplyIntensity();
+	void EndFlash();
+
 	UPROPERTY()
 	TArray<TObjectPtr<ULightComponent>> Lights;
 
@@ -77,5 +100,10 @@ private:
 	bool bIsDim = false;
 	bool bIsActive = false;
 
+	//【新增】闪光状态
+	bool bIsFlashing = false;
+	float FlashRatio = 1.f;
+
 	FTimerHandle FlickerTimer;
+	FTimerHandle FlashTimer;    //【新增】闪光用的计时器，和闪烁计时器互不干扰
 };
